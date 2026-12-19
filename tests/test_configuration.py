@@ -14,13 +14,11 @@ class ConfigurationTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.folder = Path(self.temporary.name)
-        self.old_known, self.old_preferred = common.KNOWN, common.PREFERRED
         self.config = {'devices': [
             {'id': 'AA:BB:CC:DD:EE:01', 'name': 'Left'},
             {'id': 'AABBCCDDEE02', 'name': 'Right'}]}
 
     def tearDown(self):
-        common.KNOWN, common.PREFERRED = self.old_known, self.old_preferred
         self.temporary.cleanup()
 
     def save(self):
@@ -31,11 +29,11 @@ class ConfigurationTests(unittest.TestCase):
             common.configure_devices(self.folder)
 
     def test_colon_ids_normalized_and_default_uses_leader(self):
-        self.save(); common.configure_devices(self.folder)
-        self.assertEqual(list(common.KNOWN), ['AABBCCDDEE01', 'AABBCCDDEE02'])
+        self.save(); known, preferred = common.configure_devices(self.folder)
+        self.assertEqual(list(known), ['AABBCCDDEE01', 'AABBCCDDEE02'])
         devices = [{'id': k, 'reachable': True, 'leader': k.endswith('02'),
-                    'pair_id': 'test-pair'} for k in common.KNOWN]
-        self.assertEqual(common.choose_leader(devices)['id'], 'AABBCCDDEE02')
+                    'pair_id': 'test-pair'} for k in known]
+        self.assertEqual(common.choose_leader(devices, preferred)['id'], 'AABBCCDDEE02')
 
     def test_preferred_receiver_must_be_selected(self):
         self.config['preferred_receiver'] = 'AABBCCDDEE03'; self.save()
@@ -43,10 +41,10 @@ class ConfigurationTests(unittest.TestCase):
 
     def test_preferred_receiver_can_preserve_verified_entry(self):
         self.config['preferred_receiver'] = 'AABBCCDDEE01'; self.save()
-        common.configure_devices(self.folder)
+        known, preferred = common.configure_devices(self.folder)
         devices = [{'id': k, 'reachable': True, 'leader': True,
-                    'pair_id': 'test-pair'} for k in common.KNOWN]
-        self.assertEqual(common.choose_leader(devices)['id'], 'AABBCCDDEE01')
+                    'pair_id': 'test-pair'} for k in known]
+        self.assertEqual(common.choose_leader(devices, preferred)['id'], 'AABBCCDDEE01')
 
     def test_duplicate_invalid_and_missing_ids_rejected(self):
         for value in ('AA:BB:CC:DD:EE:01', 'not-an-id', ''):
@@ -54,7 +52,7 @@ class ConfigurationTests(unittest.TestCase):
             with self.assertRaises(ValueError):common.configure_devices(self.folder)
 
     def test_unselected_cache_is_not_a_target(self):
-        self.save(); common.configure_devices(self.folder)
+        self.save(); known, preferred = common.configure_devices(self.folder)
         common.write_json(self.folder/'devices.json', [
             {'id': 'AABBCCDDEE01'}, {'id': 'AABBCCDDEE99'}])
         self.assertEqual(common.initial_devices(self.folder), [{'id': 'AABBCCDDEE01'}])

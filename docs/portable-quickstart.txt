@@ -1,26 +1,18 @@
-Bedroom Audio 0.1.0 · Windows x64 便携版
+Bedroom Audio · Windows x64 便携版
 
-不需要安装 Python。请先把 ZIP 完整解压到一个固定文件夹，不能直接在压缩包里运行。
+完整解压后在本目录打开 PowerShell。请保留 _internal 和 LICENSES。
 
-1. 在 Apple「家庭」App 中把两台 HomePod 组成一个立体声对，并让 Windows 连接到可以访问音箱的同一局域网。
-2. 双击 BedroomAudio.exe。首次启动会打开音箱选择窗口，扫描后分别选择两台 HomePod，点击「保存并继续」。
-3. 退出其他向这对音箱转发声音的软件，再点击「启动转发」，在电脑上播放音乐。
-4. 用界面里的 HomePod 音量调节音箱；首次测试建议从较低音量开始。
-5. 默认 100 ms 是发送端播放预留，并非实测端到端延迟。遇到无声先切换「兼容 · 150 ms」。
-6. 如果提示 UDP 时钟超时，可以点击「修复网络许可」。仅此操作需要管理员确认。
+1. .\bedroom.exe status 只读查询当前会话。
+2. 从旧版迁移时，请等播放和通话结束，退出旧版后运行 .\bedroom.exe migrate。
+   首次使用可双击 BedroomAudio.exe，选择已在 Apple「家庭」中配对的两台音箱。
+3. 确认 Windows 有可用的 S/PDIF 输出。点击「启动转发」或运行 .\bedroom.exe start --wait 30。
+   转发就绪时会切换 Windows 播放输出，取消数字端点静音。
+4. .\bedroom.exe volume set 25 --route homepod 设置音箱音量。
+   .\bedroom.exe volume adjust -5 --route homepod 下调 5 个百分点。
+   .\bedroom.exe mute --route homepod 静音。将 mute 改为 unmute 可恢复。
+5. 关闭新版窗口后仍会转发。请用「停止转发」或 .\bedroom.exe stop 明确停止。
 
-需要重新选择音箱时，先关闭主界面，再双击 Configure-HomePods.cmd。
-这只是以 --configure 参数打开同一个 EXE，不需要 PowerShell 或 Python 安装。
-现有 config.json 会先在本机备份，音量设置不会被覆盖。
-
-设置目录：%LOCALAPPDATA%\BedroomAudio
-关闭窗口会停止转发。移动程序时请保留整个文件夹及 _internal、LICENSES。
-程序没有 Windows 服务，也不会自动设置开机启动。
-
-首次预览版本：公开配置版尚未重新进行真实双箱听音验证。
-当前仅提供 Windows x64 包；不是 Windows ARM64 原生包。
-此 EXE 未做代码签名。只从本项目 Release 下载，并可核对同页 .sha256 文件。
-
-更多说明：docs/troubleshooting.md
-源码与问题反馈：https://github.com/Scoheart/bedroom-audio
-第三方许可证：LICENSES 文件夹；源码获取信息：THIRD_PARTY_SOURCES.md。
+本机配置保存在 %USERPROFILE%\.bedroom-audio。
+更换音箱请先停止转发并关闭窗口，再运行 Configure-HomePods.cmd。
+更多用法、输出绑定、JSON API、返回码和验证范围见 README.md。
+这是本地开发构建，未做代码签名。

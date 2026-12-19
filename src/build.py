@@ -13,8 +13,10 @@ def collect_licenses(root, output):
     destination = output/'LICENSES'
     destination.mkdir(exist_ok=True)
     packages = []
-    for line in (root/'requirements-lock.txt').read_text(encoding='utf8').splitlines():
-        if not line or line.startswith('#'):continue
+    pins = [line for name in ('requirements-core.txt', 'requirements-lock.txt')
+            for line in (root/name).read_text(encoding='utf8').splitlines()]
+    for line in pins:
+        if not line or line.startswith(('#', '-r ')):continue
         name, expected = line.split('==')
         dist = metadata.distribution(name)
         if dist.version != expected:raise RuntimeError(f'{name}: expected {expected}, got {dist.version}')
@@ -37,7 +39,6 @@ def collect_licenses(root, output):
         (package/'METADATA.json').write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding='utf8')
         packages.append({'name': name, 'version': dist.version})
     shutil.copy2(Path(sys.base_prefix)/'LICENSE.txt', destination/'Python-LICENSE.txt')
-    shutil.copy2(Path(sys.base_prefix)/'tcl/tk8.6/license.terms', destination/'Tk-license.terms')
     shutil.copytree(root/'third_party', destination/'native', dirs_exist_ok=True)
     return packages
 
@@ -48,7 +49,7 @@ def main():
         str(source/'BedroomAudio.spec'), '--noconfirm',
         '--distpath', str(root/'dist'), '--workpath', str(root/'build')])
     output = root/'dist/BedroomAudio'
-    for name in ('README.md', 'THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_SOURCES.md', 'requirements-lock.txt'):
+    for name in ('README.md', 'THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_SOURCES.md', 'requirements-lock.txt', 'requirements-core.txt'):
         shutil.copy2(root/name, output/name)
     shutil.copytree(root/'docs', output/'docs', dirs_exist_ok=True)
     shutil.copy2(root/'examples/config.example.json', output/'config.example.json')

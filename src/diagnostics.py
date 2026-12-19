@@ -11,16 +11,21 @@ from common import RESOURCE,write_json
 def self_check(folder):
     result={'ok':False,'frozen':bool(getattr(sys,'frozen',False)),'checks':[]}
     try:
-        for name in ('tkinter','device_setup','pyatv','aiohttp','zeroconf','miniaudio','av',
+        for name in ('PySide6.QtCore','PySide6.QtGui','PySide6.QtWidgets','desktop',
+                     'pyatv','aiohttp','zeroconf','miniaudio','av',
                      'pyaudiowpatch','psutil','pycaw.pycaw','comtypes',
                      'cryptography.hazmat.primitives.ciphers.aead'):
             importlib.import_module(name)
             result['checks'].append('import '+name)
+        assert not (RESOURCE/'devices.seed.json').exists()
         assert (RESOURCE/'bedroom.ico').stat().st_size>100
+        for asset in ('homepod.png','wired.png'):
+            with (RESOURCE/'assets'/asset).open('rb') as image:
+                assert image.read(8)==b'\x89PNG\r\n\x1a\n'
+        from PySide6 import QtCore
+        plugins=Path(QtCore.__file__).parent/'plugins'
+        assert (plugins/'platforms'/'qwindows.dll').is_file(),str(plugins)
         result['checks'].append('bundled resources')
-        from device_setup import selection_config
-        assert selection_config({'id':'AABBCCDDEE01'}, {'id':'AABBCCDDEE02'})['preferred_receiver']==''
-        result['checks'].append('first-run configuration imports and selection')
         import av
         from engine import wrap_alac,apply_volume
         codec=av.CodecContext.create('alac','r')
@@ -32,15 +37,15 @@ def self_check(folder):
         assert struct.unpack('<h',bytes(frame.planes[1])[:2])[0]==-2345
         result['checks'].append('ALAC signed stereo roundtrip')
         from realtime import run_audio
-        from latency import MODES
+        from latency import MODES,mode_name
         from pyatv.protocols.raop.protocols import StreamContext
         async def check_clock():
             loop=asyncio.get_running_loop()
             assert loop._clock_resolution<.001
             context=StreamContext();context.reset()
-            assert context.latency==round(44100*MODES['realtime']/1000)
+            assert context.latency==round(44100*MODES[mode_name(None)]/1000)
         run_audio(check_clock())
-        result['checks'].append(f"high resolution audio loop and {MODES['realtime']} ms schedule")
+        result['checks'].append(f"high resolution audio loop and {MODES[mode_name(None)]} ms schedule")
         class Audio:
             async def set_volume(self,value):self.value=value
         async def check_volume():
@@ -53,6 +58,8 @@ def self_check(folder):
         endpoint=AudioUtilities.GetSpeakers()
         result['windows_output']=endpoint.FriendlyName
         result['windows_volume']=round(endpoint.EndpointVolume.GetMasterVolumeLevelScalar()*100)
+        from playback_output import identify
+        result['active_route']=identify(endpoint.FriendlyName, endpoint.id, folder)
         result['checks'].append('read Windows endpoint')
         result['ok']=True
     except Exception:

@@ -40,9 +40,8 @@ class SetupTests(unittest.TestCase):
             self.assertEqual(len(backups), 1)
             self.assertEqual(common.read_json(backups[0]), {'old': True})
             self.assertEqual(common.read_json(folder/'settings.json'), {'volume': 17})
-            old_known, old_preferred = common.KNOWN, common.PREFERRED
-            try:common.configure_devices(folder)
-            finally:common.KNOWN, common.PREFERRED = old_known, old_preferred
+            known, _ = common.configure_devices(folder)
+            self.assertEqual(len(known), 2)
 
 
 if __name__ == '__main__': unittest.main()

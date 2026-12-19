@@ -1,37 +1,23 @@
-# 验证记录
+# 验证说明
 
-整理日期：2026-10-18。环境：Windows x64、Python 3.12.6、新建的独立虚拟环境。
+在 Windows x64 与 Python 3.12 环境执行。命令均从应用仓库根目录运行。完整依赖安装步骤见 [README](../README.md)。
 
-## 本次公开仓库验证
+```powershell
+$py = ".\.venv\Scripts\python.exe"
+& $py -m unittest discover -s tests -v
+& $py src/build.py
+& $py tests/smoke_package.py
+$env:BEDROOM_TEST_EXE = (Resolve-Path dist\BedroomAudio\bedroom.exe).Path
+& $py -m unittest discover -s tests -v
+Remove-Item Env:BEDROOM_TEST_EXE
+```
 
-| 项目 | 结果 |
-|---|---|
-| 从 `requirements-lock.txt` 安装 43 个锁定依赖 | 成功；`pip check` 无冲突 |
-| 原有音频回归测试 | 23 项通过 |
-| 设备配置、选择和发现隔离测试 | 8 项通过 |
-| Python 源码编译检查 / PowerShell 脚本语法检查 | 通过 |
-| 源码 `--self-check` | 通过 |
-| PyInstaller 重新构建 | 成功生成目录版与 ZIP |
-| 新构建 EXE 的 `--self-check` | 通过，`frozen=true` |
-| 原定制版安装的 pyatv 与 wheel RECORD 比较 | pyatv 源文件没有被直接修改 |
-| 个人设备标识、原局域网 IP、原机器路径检查 | 提交文件中未发现 |
+| 测试 | 验证内容 |
+| --- | --- |
+| `test_control.py` | 独立模拟进程、并发启动、跨进程增量调音、指定输出、静音恢复、重连、回执被覆盖、错误码、超时、JSON 行、配置迁移、双视图路径和离屏 Qt 控制 |
+| `test_engine_contract.py` | 使用真实音频会话循环、状态写入与 API，替换音频采集、系统输出、网络连接及音箱。检查旧指令隔离、两台确认、部分拒绝后不保存错误音量 |
+| `test_configuration.py`、`test_device_setup.py` | 名单校验、同组检查、缓存过滤、备份与隐私字段 |
+| `test_audio.py`、`test_pair_fanout.py`、`test_stream_edges.py` | ALAC 有符号双声道、时钟、延迟协商、重传、同一 PCM 时间线、不同序列号、队列和停止信号 |
+| `smoke_package.py` | ZIP 与摘要、资源及依赖、中文目录、控制台入口、预置停止信号的打包工作进程。自检只读 Windows 端点，不打开播放流 |
 
-测试验证了 ALAC 的有符号立体声样本、音量请求的成功与失败路径、陈旧进程状态、PID 复用保护、队列有界与丢弃旧音频、高精度时钟、接收器延迟下限以及连续异常后的缓冲回退。新增配置测试覆盖重复/错误 ID、未知入口、不同立体声组、旧缓存过滤与不访问未选设备。
-
-源码和 EXE 自检都不打开 GUI、不播放、不连接 HomePod；只读查询 Windows 默认输出端点。所有测试与构建使用独立目录，没有更新原正在使用的定制版、音箱音量、系统设置或防火墙规则。
-
-## 与此前听音版本的关系
-
-原始项目已经由使用者确认：100 ms 模式两台连续出声，150 ms 模式也能出声。50 ms 曾发生会话正常却无声，已经从可选模式移除。
-
-`engine.py`、`latency.py`、`realtime.py`、`volume_control.py` 从最后一次 100 ms 版本保留。公开整理主要变更：
-
-1. 将固定设备 ID 改为用户本机 `config.json`；默认按组主机选择，也可指定已验证的入口。
-2. 从用户指定的两台设备中发现、选择及生成受限防火墙规则。
-3. 移除对原临时工作区的依赖以及旧进程迁移逻辑，改为标准虚拟环境构建。
-4. 从自动退出 TuneBlade 改为提示使用者自行退出。
-5. 新增中文安装、配置、重装、故障排查及构建文档。
-
-**公开配置版没有重新进行真实双箱听音测试或 GUI 操作验证。** 本次自动化结果不证明其他 HomePod、固件、网络或任意 AirPlay 接收器一定可用，也不构成 100 ms 端到端延迟的测量。
-
-抓包、录音、真实设备 ID、IP、发现缓存、日志及旧定制版二进制都未提交到公开仓库。
+仅安装 `requirements-core.txt` 时可执行 `python -m unittest discover -s tests -p test_engine_contract.py` 检查核心链路。真实转发、实际听感、蓝牙切换和管理员网络修复需要另行安排实机验证。不要在用户通话或播放期间做这些操作。

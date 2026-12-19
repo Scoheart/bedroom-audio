@@ -26,10 +26,12 @@ class ConnectionMeaning(unittest.TestCase):
                 engine.CLOCK_RX=0
                 with self.assertRaises(engine.ClockTimeout):
                     await engine.alac_setup(peer,body={'streams':[{'type':96}]})
-                engine.CLOCK_RX=3
+                engine.CLOCK_BY_PEER[peer.connection.remote_ip]=3
                 with self.assertRaises(TimeoutError):
                     await engine.alac_setup(peer,body={'streams':[{'type':96}]})
-            finally:engine.original_setup=saved;engine.CLOCK_RX=saved_clock
+            finally:
+                engine.CLOCK_BY_PEER.pop(peer.connection.remote_ip,None)
+                engine.original_setup=saved;engine.CLOCK_RX=saved_clock
         asyncio.run(check())
 
     def test_volume_command_awaits_receiver_and_preserves_errors(self):
@@ -91,8 +93,8 @@ class LatencyTests(unittest.TestCase):
         import engine
         from pyatv.protocols.raop.protocols import StreamContext
         context=StreamContext();context.reset()
-        self.assertEqual(context.latency,4410)
-        self.assertEqual(context.rtptime,4410)
+        self.assertEqual(context.latency,6615)
+        self.assertEqual(context.rtptime,6615)
         context.bedroom_latency_frames=30000;context.reset()
         self.assertEqual(context.latency,30000)
         context.head_ts+=352
@@ -106,7 +108,7 @@ class LatencyTests(unittest.TestCase):
         self.assertEqual(negotiated_frames(500,{'latencyMin':30000,'latencyMax':10000}),30000)
         self.assertEqual(negotiated_frames(500,{'latencyMin':'bad'}),22050)
         self.assertEqual(negotiated_frames(150,{}),6615)
-        for bad in (None,{},'unknown'):self.assertEqual(mode_name(bad),'realtime')
+        for bad in (None,{},'unknown'):self.assertEqual(mode_name(bad),'compatible')
 
     def test_capture_during_handshake_does_not_replay_old_audio(self):
         from latency import LiveQueue
@@ -144,11 +146,11 @@ class RealtimeTests(unittest.TestCase):
         previous=engine.RECEIVER_WINDOW
         try:
             engine.RECEIVER_WINDOW={}
-            engine.receiver_latency_header(SimpleNamespace(headers={'Audio-Latency':'4410'}))
+            engine.receiver_latency_header(SimpleNamespace(headers={'Audio-Latency':'4410'}),engine.RECEIVER_WINDOW)
             self.assertEqual(negotiated_frames(50,engine.RECEIVER_WINDOW),4410)
-            engine.receiver_latency_header(SimpleNamespace(headers={'audio-latency':'2205'}))
+            engine.receiver_latency_header(SimpleNamespace(headers={'audio-latency':'2205'}),engine.RECEIVER_WINDOW)
             self.assertEqual(negotiated_frames(50,engine.RECEIVER_WINDOW),4410)
-            engine.receiver_latency_header(SimpleNamespace(headers={'Audio-Latency':'invalid'}))
+            engine.receiver_latency_header(SimpleNamespace(headers={'Audio-Latency':'invalid'}),engine.RECEIVER_WINDOW)
             self.assertEqual(negotiated_frames(50,engine.RECEIVER_WINDOW),4410)
         finally:engine.RECEIVER_WINDOW=previous
 

@@ -2,7 +2,8 @@
 param(
     [Parameter(Mandatory=$true)][string]$Program,
     [Parameter(Mandatory=$true)][string]$DataDir,
-    [Parameter(Mandatory=$true)][string]$Request
+    [Parameter(Mandatory=$true)][string]$Request,
+    [Parameter(Mandatory=$true)][string]$RemoteAddresses
 )
 $ErrorActionPreference='Stop'
 $result=@{request=$Request;ok=$false}
@@ -24,15 +25,20 @@ try{
         $deviceId
     } | Select-Object -Unique)
     if($allowed.Count -ne 2){throw 'Exactly two configured receivers are required.'}
-    $addresses=@($devices | Where-Object {$_.id -in $allowed -and $_.reachable} | ForEach-Object {
-        $address=[System.Net.IPAddress]::Parse($_.address)
+    $verified=@($devices | Where-Object {$_.id -in $allowed -and $_.reachable -and $_.identity_verified} |
+        ForEach-Object {$_.address} | Select-Object -Unique)
+    $addresses=@($RemoteAddresses.Split(',') | ForEach-Object {
+        $address=[System.Net.IPAddress]::Parse($_)
         if($address.AddressFamily -ne [System.Net.Sockets.AddressFamily]::InterNetwork){throw 'Only IPv4 HomePod addresses are supported.'}
         $bytes=$address.GetAddressBytes()
         if(!(($bytes[0] -eq 10) -or ($bytes[0] -eq 192 -and $bytes[1] -eq 168) -or
              ($bytes[0] -eq 172 -and $bytes[1] -ge 16 -and $bytes[1] -le 31))){throw 'HomePod must have a private LAN address.'}
         $address.IPAddressToString
     } | Select-Object -Unique)
-    if($addresses.Count -eq 0){throw 'No known HomePod addresses were found. Refresh devices first.'}
+    if($addresses.Count -notin 1,2){throw 'Expected one or two verified HomePod addresses.'}
+    if(!$verified.Count -or (Compare-Object -ReferenceObject $addresses -DifferenceObject $verified)){
+        throw 'Verified receivers changed before confirmation.'
+    }
     $options=@{
         Name='BedroomAudio-HomePod-UDP';Direction='Inbound';Action='Allow';Enabled='True';
         Profile='Any';Program=$exePath;Protocol='UDP';RemoteAddress=$addresses;
@@ -43,7 +49,11 @@ try{
     else{New-NetFirewallRule @options -DisplayName 'Bedroom Audio - HomePod UDP' -Group 'Bedroom Audio' | Out-Null}
     $active=Get-NetFirewallRule -Name $options.Name -PolicyStore ActiveStore
     if($active.Enabled -ne 'True' -or $active.Action -ne 'Allow'){throw 'The rule is not active. Windows policy may be preventing local rules.'}
-    $result.ok=$true;$result.program=$exePath;$result.remote_addresses=$addresses;$result.rule=$options.Name
+    $activeAddresses=@(($active | Get-NetFirewallAddressFilter).RemoteAddress)
+    if(Compare-Object -ReferenceObject $addresses -DifferenceObject $activeAddresses){
+        throw 'The active firewall rule does not match the verified HomePod addresses.'
+    }
+    $result.ok=$true;$result.program=$exePath;$result.remote_addresses=$activeAddresses;$result.rule=$options.Name
 }catch{
     $result.error=$_.Exception.Message
 }finally{
